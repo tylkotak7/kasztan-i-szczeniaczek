@@ -67,11 +67,11 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 </script>
 <canvas id=c></canvas>
-<div id=hud hidden><b id=hint></b><footer><button id=cam style="position:fixed;right:2%;top:2%;height:2.5em;font-size:.78em">Zbliżenie</button><div id=pad><div id=knob></div></div><button id=swap >Zmień</button><button onclick="location.reload()">⌂</button><button id=j>Skok ↑</button></footer></div>
+<div id=hud hidden><b id=hint></b><footer><button id=cam style="position:fixed;right:2%;top:2%;height:2.5em;font-size:.78em">Cały pokój</button><div id=pad><div id=knob></div></div><button id=swap >Zmień</button><button onclick="location.reload()">⌂</button><button id=j>Skok ↑</button></footer></div>
 <main id=m><button style="top:44%" aria-label="Utwórz pokój" onclick="room(true)"></button><button style="top:64%" aria-label="Dołącz" onclick="panel('Wpisz kod pokoju',true)"></button><button id=solo onclick="start(0,true)">Graj solo • zmieniaj postać</button></main>
 <section id=box hidden><div id=msg></div><input id=pin inputmode=numeric maxlength=4 placeholder="Kod"><button id=join onclick="room(false)">Dołącz</button><button onclick="location.reload()">Wróć do menu</button></section>
 <script>
-let queued=false,follow=false,lastPacket=0,pulse=0,role=0,keys=0,remote=[0,0,0],soloMode=false,conn,peer,playing=false,stage=0,clock=0,tilt=0
+let queued=false,follow=true,lastPacket=0,pulse=0,role=0,keys=0,remote=[0,0,0],soloMode=false,conn,peer,playing=false,stage=0,clock=0,tilt=0
 function panel(s,input=false){box.hidden=false;msg.textContent=s;pin.hidden=join.hidden=!input}
 function room(host){
 let code=host?String(Math.floor(1000+Math.random()*9000)):pin.value
@@ -104,8 +104,21 @@ const codes={ArrowLeft:1,ArrowRight:2,Space:4,ArrowUp:8,ArrowDown:16,KeyA:1,KeyD
 onkeydown=e=>{if(!playing)return;if(e.code=='KeyQ'&&soloMode&&!e.repeat)swap.click();if(codes[e.code]){e.preventDefault();keys|=codes[e.code]}}
 onkeyup=e=>keys&=~codes[e.code]
 onblur=release
-cam.onclick=()=>{release();follow=!follow;cam.textContent=follow?"Cały pokój":"Zbliżenie"}
-function input(){let [x,z,k]=[ax+(keys>>1&1)-(keys&1),az+(keys>>4&1)-(keys>>3&1),((keys|pulse)&4)?1:0];return follow?[-z,x,k]:[x,z,k]}
+let yaw=0,pitch=0,drag=null
+hud.addEventListener('pointerdown',e=>{
+ if(e.target!==hud||!follow||drag)return
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY};hud.setPointerCapture(e.pointerId)
+})
+hud.onpointermove=e=>{
+ if(!drag||drag.id!==e.pointerId)return
+ yaw=clamp(yaw+(e.clientX-drag.x)*.006,-.78,.78)
+ pitch=clamp(pitch+(e.clientY-drag.y)*.006,-.7,1.2)
+ drag.x=e.clientX;drag.y=e.clientY
+}
+hud.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null}
+hud.ondblclick=e=>{if(e.target===hud)yaw=pitch=0}
+cam.onclick=()=>{release();yaw=pitch=0;follow=!follow;cam.textContent=follow?"Cały pokój":"Za plecami"}
+function input(){let [x,z,k]=[ax+(keys>>1&1)-(keys&1),az+(keys>>4&1)-(keys>>3&1),((keys|pulse)&4)?1:0];return follow?[x*Math.sin(yaw)-z*Math.cos(yaw),x*Math.cos(yaw)+z*Math.sin(yaw),k]:[x,z,k]}
 function start(i,s){
 role=s?1:i;soloMode=s;swap.hidden=!s;box.hidden=m.hidden=true;hud.hidden=false;playing=true
 try{world()}catch(e){panel('Gra wymaga WebGL. Otwórz plik w Chrome.');throw e}
@@ -120,7 +133,7 @@ function move(dt){
  for(let [i,h] of p.entries()){
  const [u,w,jump]=i===role?input():soloMode?[0,0,0]:[remote[0],remote[1],remote[2]||queued]
  if(stage&&(i||stage>=4)){h.dx=h.dz=0;continue}
- let speed=4.25/Math.max(1,Math.hypot(u,w)),gain=1-Math.exp(-(u||w?16:27)*dt)
+ let speed=4.9/Math.max(1,Math.hypot(u,w)),gain=1-Math.exp(-(u||w?16:27)*dt)
  h.dx+=(u*speed-h.dx)*gain;h.dz+=(w*speed-h.dz)*gain
  if(Math.hypot(h.dx,h.dz)>.18){let diff=Math.atan2(h.dx,h.dz)-h.angle;h.angle+=Math.atan2(Math.sin(diff),Math.cos(diff))*(1-Math.exp(-13*dt))}
  let limit=i?3.16:3.47,x=clamp(h.x+h.dx*dt,-6.2,limit),z=clamp(h.z+h.dz*dt,-2.35,2.35)
@@ -220,27 +233,91 @@ rounded(ruler,0,0,0,6.8,.2,1.2,0xef9941)
 for(let i=-16;i<=16;i++)part(ruler,i*.2,.11,.4,.03,.02,i%5?.21:.42,wood)
 let rope=B(4.18,1.65,.45,.21,3.4,.12,red),gem=B(7.25,4.3,0,.7,1,.7,gold,new T.OctahedronGeometry());gem.material.emissive.setHex(0xff9900)
 let marker=B(0,0,0,.16,.22,.16,0xffec94,new T.ConeGeometry(1,1,5));marker.rotation.z=Math.PI;marker.material.emissive.setHex(0xf69315)
-let heroes=p.map((_,i)=>{let o=new T.Group();S.add(o);let f=(...v)=>E(o,...v),fur=i?0xffba57:0x863915
-f(0,.55,i?-.19:0,.85,.82,i?1.12:.7,fur);let head=f(0,1,0,1.14,1.04,.91,fur);head.material.roughness=i?.85:.32
-if(i){f(0,.95,.42,.3,.76,.14,cream);f(0,.6,-.84,.22,.68,.22,fur).rotation.x=-.8;for(let k of [-1,1])f(k*.26,.16,-.52,.34,.31,.4,cream)}
-for(let k of [-1,1]){f(k*.23,1.28,.378,.155,.046,.06,wood).rotation.z=k*.22;f(k*.333,.92,.35,.155,.085,.065,0xf68b61)}
-f(0,.8,.485,.18,.13,.06,black);f(0,.765,.51,.117,.07,.045,0xff696a)
-f(0,.87,.37,.73,.45,.23,cream)
-for(let k of [-1,1]){f(k*.22,1.11,.42,.15,.21,.11,black);f(k*.22-.02,1.15,.473,.05,.05,.03,0xffffff);f(k*.24,.14,.12,.38,.28,.49,i?cream:red);f(k*.44,.52,.1,.23,.32,.26,cream);if(i)f(k*.54,1,.03,.39,.87,.54,0xad5020)}
-f(0,.65,0,1,.19,.91,i?blue:red);if(i)f(0,.91,.51,.25,.14,.08,black);if(i)f(0,.58,.44,.17,.2,.08,gold)
-if(!i){part(o,0,1.53,0,.32,.24,.32,wood,new T.ConeGeometry(.5,1));f(-.12,.64,-.51,.35,.16,.22,red).rotation.z=.28;f(-.16,.56,-.56,.24,.14,.18,red).rotation.z=.53}
-for(let k of [-1,1]){
- if(i){f(k*.53,.82,.16,.29,.45,.39,0xbc6327);f(k*.20,.91,.47,.39,.29,.26,cream)}
- else{f(k*.235,.174,.275,.37,.09,.16,0xffcb71);f(k*.23,.045,.12,.4,.09,.51,0x512117)}
+function group(parent,x=0,y=0,z=0){let g=new T.Group();g.position.set(x,y,z);parent.add(g);return g}
+function tube(parent,coords,r,col){
+ const path=new T.CatmullRomCurve3(coords.map(a=>new T.Vector3(...a)))
+ return part(parent,0,0,0,1,1,1,col,new T.TubeGeometry(path,12,r,8,false))
 }
-if(i){f(0,.965,.615,.245,.17,.13,black);f(0,.56,.451,.1,.11,.025,wood)}
-else{f(0,.66,-.42,.97,.19,.33,red);f(.31,.65,-.45,.32,.3,.25,0xbb1824)}
-let feet=o.children.filter(q=>[.14,.16,.045,.174].includes(q.position.y)).map(q=>[q,Math.sign(q.position.x)*(q.position.z<0?-1:1),q.position.z,q.position.y])
-let tail=i?o.children.find(q=>q.position.z===-.84):f(0,.52,-.56,.23,.17,.81,red)
-o.userData={feet,tail,phase:0,ears:o.children.filter(q=>q.position.z===.03&&q.position.y===1),eyes:o.children.filter(q=>q.position.y===1.11)}
-if(!i){for(let k of [-1,1]){f(k*.24,.27,.04,.22,.33,.23,wood);f(k*.395,.59,.03,.19,.28,.2,wood)}}
-else{for(let k of [-1,1]){f(k*.26,.32,-.52,.25,.42,.29,fur);f(k*.25,.31,.14,.25,.43,.27,fur)}}
-return o})
+const heroes=p.map((_,dog)=>{
+ const o=group(S),body=group(o),head=group(body,0,dog?1.06:1.13,dog?.32:0)
+ const legs=[],arms=[],ears=[],eyes=[],tail=group(body,0,dog?.64:.81,dog?-.57:-.42)
+ const coat=0xf6af52,honey=0xc16a26,shoe=0xb5261d,ink=0x29121a,milk=0xffefcf,scarf=0xe42229
+ if(dog){
+  E(body,0,.61,-.1,.83,.76,1.22,coat)
+  E(body,0,.63,.24,.68,.74,.65,milk)
+  E(head,0,0,0,1.1,.97,.94,coat)
+  E(head,0,.06,.423,.19,.56,.11,milk)
+  E(head,0,-.22,.456,.39,.27,.18,ink)
+  E(head,0,-.304,.549,.204,.195,.093,0xff7981)
+  for(let k of [-1,1]){
+   E(head,k*.133,-.118,.46,.381,.269,.31,milk)
+   let ear=group(head,k*.415,.25,-.04);ears.push([ear,k])
+   E(ear,k*.127,-.307,-.02,.37,.796,.57,honey).rotation.z=k*.23
+   E(ear,k*.17,-.50,.005,.35,.412,.49,0xb65a20)
+   E(head,k*.078,.439,.018,.275,.14,.302,0xffc971).rotation.z=k*.29
+   E(body,k*.255,.64,-.39,.38,.55,.57,coat)
+  }
+  E(head,0,-.045,.594,.238,.16,.135,ink).material.roughness=.26
+  E(head,-.039,-.012,.657,.05,.024,.016,0xffffff)
+  E(body,0,.815,.202,1.016,.26,1.053,0x00818a)
+  E(body,0,.672,.715,.211,.211,.062,gold)
+  tube(tail,[[0,0,0],[0,.105,-.24],[0,.33,-.377],[0,.54,-.31]],.118,coat)
+  E(tail,0,.51,-.323,.243,.346,.229,milk).rotation.x=.46
+ }else{
+  const outline=[[0,-.494],[.30,-.46],[.48,-.356],[.586,-.20],[.616,-.043],[.60,.11],[.51,.27],[.34,.39],[.145,.489],[.057,.565],[.015,.602],[0,.605]]
+  let shell=part(head,0,0,0,1,1,.916,0xaa461e,new T.LatheGeometry(outline.map(v=>new T.Vector2(...v)),48))
+  shell.material.roughness=.33
+  const veneer=document.createElement('canvas');veneer.width=256;veneer.height=128
+  const ctx=veneer.getContext('2d')
+  ctx.fillStyle='#ffeed6';ctx.fillRect(0,0,256,128)
+  for(let n=0;n<256;n++){ctx.fillStyle='rgba(114,56,30,'+(.03+.1*Math.random())+')';ctx.fillRect(n,0,1,128)}
+  let grainMap=new T.CanvasTexture(veneer);grainMap.colorSpace=T.SRGBColorSpace;shell.material.map=grainMap
+  E(head,0,.52,0,.195,.108,.166,0xb96c30)
+  E(head,0,-.138,.444,.992,.59,.312,0xffbb73)
+  E(head,0,-.227,.597,.25,.175,.038,ink)
+  E(head,0,-.267,.614,.155,.069,.021,0xff7c84)
+  E(body,0,.585,0,.82,.62,.708,0x793315)
+  for(let k of [-1,1]){
+   E(head,k*.331,-.172,.562,.133,.067,.027,0xff8054)
+   let arm=group(body,k*.426,.693,0);arms.push([arm,k])
+   E(arm,k*.057,-.099,0,.162,.322,.18,0x6a2811).rotation.z=k*.38
+   E(arm,k*.124,-.233,.04,.247,.245,.27,milk)
+   E(arm,k*.073,-.189,.122,.115,.134,.14,milk)
+  }
+  for(let i=0;i<2;i++){
+   let loop=part(body,0,.693+i*.093,0,1,.94,1,i?scarf:0xb9091e,new T.TorusGeometry(.449,.099,9,38))
+   loop.rotation.x=Math.PI/2;loop.rotation.y=i?.13:-.13
+  }
+  E(tail,0,0,0,.327,.258,.25,scarf)
+  for(let k of [-1,1]){
+   let fold=tube(tail,[[0,0,0],[k*.11,-.04,-.23],[k*.22,-.165,-.47],[k*.304,-.14,-.69]],.11,k>0?scarf:0xbd1120)
+   fold.scale.y=.5;fold.scale.z=k>0?1:.73
+   E(tail,k*.29,-.075,k>0?-.653:-.47,.207,.093,.05,0xffac47)
+  }
+ }
+ for(let k of [-1,1]){
+  let eye=group(head,k*(dog?.218:.242),dog?.055:.001,dog?.417:.556);eyes.push(eye)
+  E(eye,0,0,0,.158,.221,.106,ink).material.roughness=.19
+  E(eye,-.021,.045,.049,.051,.056,.025,0xffffff)
+  E(eye,.029,-.039,.049,.022,.022,.016,cream)
+  E(head,k*.235,.203,dog?.372:.446,.154,.052,.061,dog?honey:ink).rotation.z=k*-.2
+  for(let n of dog?[1,-1]:[1]){
+   let leg=group(body,k*.213,dog?.484:.445,dog?(n===1?.259:-.427):0);legs.push([leg,k*n])
+   E(leg,0,-.127,0,.212,.367,.222,dog?coat:0x5c2611)
+   if(dog){
+    E(leg,0,-.351,.044,.289,.254,.366,milk)
+    for(let d of [-1,1])E(leg,d*.062,-.38,.165,.131,.148,.143,0xffdfae)
+   }else{
+    E(leg,0,-.278,.036,.342,.325,.431,shoe)
+    E(leg,0,-.31,.115,.347,.223,.406,0xd13620)
+    rounded(leg,0,-.393,.061,.335,.106,.467,0x411e17)
+    E(leg,0,-.187,0,.34,.087,.338,gold)
+   }
+  }
+ }
+ o.userData={body,head,tail,legs,arms,ears,eyes,phase:0,run:0}
+ return o
+})
 const back=new T.PerspectiveCamera(51,1,.08,70),target=new T.Vector3(),eye=new T.Vector3(),focus=new T.Vector3()
 let lastView=false
 const ring=B(0,0,0,1,1,1,gold,new T.RingGeometry(.38,.435,36));ring.rotation.x=-Math.PI/2;ring.material=new T.MeshBasicMaterial({color:0xffdc77,transparent:true,opacity:.8,side:T.DoubleSide})
@@ -252,13 +329,22 @@ if(soloMode||!role){let n=Math.max(1,Math.ceil(dt*90));for(let i=0;i<n;i++)move(
 if(conn?.open&&now-sent>32){conn.send(role?input():[p,stage,clock,tilt]);pulse=0;sent=now}
 ruler.rotation.z=tilt;rope.visible=stage>=3;gem.rotation.y=now*.003;gem.position.y=4.35+.14*Math.sin(now*.004)
 heroes.forEach((o,i)=>{
- let h=p[i],speed=Math.min(1,Math.hypot(h.dx,h.dz)/4.5),step=Math.sin(o.userData.phase+=dt*16*speed)*speed
- o.userData.ears.forEach(q=>q.rotation.x=step*.37+.09*Math.sin(now*.005))
- o.userData.eyes.forEach(q=>q.scale.y=(now+i*817)%3900<110?.035:.21)
- o.position.set(h.x,h.y+.018+.065*Math.abs(step)+.014*Math.sin(now*.005+i),h.z)
- o.rotation.y=h.angle;o.rotation.z=step*.055;o.rotation.x=stage===0?-.033*h.v:0
- o.userData.feet.forEach(([foot,sign,z,y])=>{foot.position.z=z+sign*step*.18;foot.position.y=y+Math.max(0,sign*step)*.15})
- o.userData.tail.rotation.z=.35*Math.sin(now*.012)+.3*speed
+ const h=p[i],rig=o.userData,time=now*.001
+ rig.run+=(Math.min(1,Math.hypot(h.dx,h.dz)/4.9)-rig.run)*(1-Math.exp(-19*dt))
+ const jumping=Math.abs(h.v)>.45&&stage<4||i&&stage===1
+ const run=rig.run,step=Math.sin(rig.phase+=dt*(i?17:15)*run)*run
+ o.position.set(h.x,h.y+.015,h.z);o.rotation.y=h.angle
+ rig.body.position.y=.054*Math.abs(step)+.009*(1+Math.sin(3*time+i))
+ rig.body.rotation.z=step*.055
+ rig.body.rotation.x=jumping?-.027*h.v:run*.072
+ rig.head.rotation.z=.046*Math.sin(time*2.7+i)+step*.042
+ rig.head.rotation.y=(1-run)*.102*Math.sin(time*1.93+i)
+ rig.ears.forEach(([q,k])=>{q.rotation.x=.24*run+step*.41;q.rotation.z=k*(.064+.065*Math.sin(time*4)+.14*Math.abs(step))})
+ rig.eyes.forEach(q=>q.scale.y=(now+i*817)%3900<110?.055:1)
+ rig.legs.forEach(([q,k])=>q.rotation.x=k*(jumping?.56:step*.69))
+ rig.arms.forEach(([q,k])=>{q.rotation.x=-k*step*.78;q.rotation.z=k*(jumping?1.13:.16)})
+ rig.tail.rotation.y=Math.sin(time*(i?10:6))*(i?.53:.18)
+ rig.tail.rotation.x=i?.15*step:-.61+.56*run+.105*Math.sin(time*10)
 })
 j.textContent=stage===2?'Szalik ↓':'Skok ↑'
 let active=p[role]
@@ -268,16 +354,17 @@ ring.position.set(goal,stage===0?.45+.13/Math.cos(tilt)+goal*Math.tan(tilt):.04,
 ring.rotation.y=stage===0?-tilt:0
 if(follow){
  back.aspect=innerWidth/innerHeight;back.updateProjectionMatrix()
- let py=stage>=4||role&&stage?active.y:Math.min(1,active.y)
+ let py=stage>=4||role&&stage?active.y:Math.min(1.42,active.y)
  target.set(active.x,py,active.z)
  focus.lerp(target,lastView?1-Math.exp(-7*dt):1)
  let far=stage>=4||role&&stage>=2
- eye.set(focus.x-(far?3.9:5.5),focus.y+3.38,focus.z+(far?2.45:1.04))
- back.position.copy(eye);back.lookAt(focus.x+1.35,focus.y+1.05,focus.z)
+ const dist=(far?4.7:4.85)*Math.max(1,1.26/back.aspect),cs=Math.cos(yaw),sn=Math.sin(yaw)
+ eye.set(focus.x-dist*cs,focus.y+2.99+pitch,focus.z+dist*sn)
+ back.position.copy(eye);back.lookAt(focus.x+1.32*cs,focus.y+1.06,focus.z-1.32*sn)
 }
 lastView=follow
-marker.position.set(active.x,active.y+1.91+.06*Math.sin(now*.006),active.z)
-marker.visible=stage<5
+marker.position.set(active.x,active.y+2.05+.06*Math.sin(now*.006),active.z)
+marker.visible=stage<5&&!follow
 let ready=readyDog(p[1])
 hint.textContent=(role?'🐶  •  ':'🌰  •  ')+[ready?'Kasztan • skocz na lewy koniec linijki':'Szczeniaczek • stań na prawym końcu linijki','Lecę!','Szczeniaczek • zrzuć szalik','Kasztan • idź w prawo do szalika','Razem do góry!','★ Zdobyliście pierwszy kryształ!'][stage]
 swap.textContent=role?'Graj Kasztanem':'Graj Szczeniaczkiem'
